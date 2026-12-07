@@ -16,7 +16,7 @@ This repo hosts StreamCore, the internal Swift SDK that provides shared low-leve
 - CI: GitHub Actions + Fastlane (see `.github/workflows/smoke-checks.yml`)
 - Linting: SwiftLint (v0.59.1) — config in `.swiftlint.yml`
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
-- Tool versions are pinned in `Githubfile`
+- Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
 ### Project layout (high level)
 
