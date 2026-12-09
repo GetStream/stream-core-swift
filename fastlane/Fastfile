@@ -6,7 +6,7 @@ require 'json'
 require 'net/http'
 import 'Sonarfile'
 
-xcode_version = ENV['XCODE_VERSION'] || '26.2'
+xcode_version = ENV['XCODE_VERSION'] || '26.6'
 xcode_project = 'StreamCore.xcodeproj'
 sdk_names = ['StreamCore', 'StreamCoreUI', 'StreamAttachments']
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-core-swift'
@@ -27,7 +27,23 @@ before_all do |lane|
   if is_ci
     setup_ci
     setup_git_config
-    select_xcode(version: xcode_version) unless lanes_without_xcode.include?(lane)
+    unless lanes_without_xcode.include?(lane)
+      select_xcode(version: xcode_version)
+      wait_for_simulator_runtime
+    end
+  end
+end
+
+# The CI image remounts the iOS 26.5 runtime on first simulator use.
+# Simulator lookups and asset catalog builds fail until that ends.
+# ponytail: waits up to 90s for the remount marker. Remove this once the
+# image ships with the runtime already remounted.
+private_lane :wait_for_simulator_runtime do
+  sh('xcrun simctl list devices > /dev/null')
+  45.times do
+    break if sh('xcrun simctl runtime list', log: false).include?('Cryptex Mount Preferred')
+
+    sleep(2)
   end
 end
 
