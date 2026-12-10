@@ -31,10 +31,10 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
-          - ios: "18.5"
+          - ios: "18.6"
             device: "iPhone 16 Pro"
             setup_runtime: false
           - ios: "17.5"
@@ -49,7 +49,7 @@ jobs:
       fail-fast: false
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
