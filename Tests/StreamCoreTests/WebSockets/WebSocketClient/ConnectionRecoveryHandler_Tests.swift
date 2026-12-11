@@ -19,6 +19,7 @@ import XCTest
 /// serializing the handler's check-and-act with the engine's own state writes.
 final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
     private var webSocketClient: WebSocketClient!
+    private var decoder: EventDecoder_Mock!
     private var eventNotificationCenter: EventNotificationCenter_Mock!
     private var internetMonitor: InternetConnectionMonitor_Mock!
     private var internetConnection: InternetConnection!
@@ -33,6 +34,7 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
         time = VirtualTime()
         VirtualTimeTimer.time = time
 
+        decoder = EventDecoder_Mock()
         eventNotificationCenter = EventNotificationCenter_Mock()
 
         var environment = WebSocketClient.Environment.mock
@@ -40,7 +42,7 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
 
         webSocketClient = WebSocketClient(
             sessionConfiguration: .ephemeral,
-            eventDecoder: EventDecoder_Mock(),
+            eventDecoder: decoder,
             eventNotificationCenter: eventNotificationCenter,
             webSocketClientType: .coordinator,
             environment: environment,
@@ -71,6 +73,7 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
         internetConnection = nil
         internetMonitor = nil
         webSocketClient = nil
+        decoder = nil
         eventNotificationCenter = nil
         VirtualTimeTimer.invalidate()
         time = nil
@@ -213,5 +216,73 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
             .disconnected(source: .serverInitiated(error: nil)),
             "Handler must not mutate connectionState on the caller's queue for reconnect; it must dispatch onto engineQueue."
         )
+    }
+
+    // MARK: - Health check processed after a no-pong disconnect in the background
+
+    func test_healthCheckProcessedAfterNoPongDisconnectInBackground_reconnectsOnForeground() throws {
+        let backgroundTaskScheduler = BackgroundTaskScheduler_Mock()
+        handler = DefaultConnectionRecoveryHandler(
+            webSocketClient: webSocketClient,
+            eventNotificationCenter: eventNotificationCenter,
+            backgroundTaskScheduler: backgroundTaskScheduler,
+            internetConnection: internetConnection,
+            reconnectionStrategy: DefaultRetryStrategy(),
+            reconnectionTimerType: VirtualTimeTimer.self,
+            keepConnectionAliveInBackground: true
+        )
+        webSocketClient.connectionStateDelegate = handler
+
+        // Connect, then the app goes to the background.
+        webSocketClient.connect()
+        drainEngineQueue()
+        let engine = try XCTUnwrap(webSocketClient.engine as? WebSocketEngine_Mock)
+        engine.simulateConnectionSuccess()
+        decoder.decodedEvent = .success(HealthCheckEvent(info: healthCheckInfo))
+        engine.simulateMessageReceived()
+        drainEngineQueue()
+        XCTAssertEqual(webSocketClient.connectionState, .connected(healthCheckInfo: healthCheckInfo))
+        backgroundTaskScheduler.simulateAppGoingToBackground()
+
+        // 1. A health check arrives, but its processing is slow.
+        eventNotificationCenter.process_callsCompletion = false
+        engine.simulateMessageReceived()
+
+        // 2. The pong timeout fires. The engine's task is still alive, so closing it calls back.
+        webSocketClient.pingController.delegate?.disconnectOnNoPongReceived()
+        drainEngineQueue()
+        engine.simulateDisconnect()
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .noPongReceived))
+
+        // 3. The health check processing completes.
+        let call = try XCTUnwrap(
+            eventNotificationCenter.mock_process.calls.last { events, _, _ in
+                events.first?.healthcheck() != nil
+            }
+        )
+        let completion = try XCTUnwrap(call.2)
+        completion()
+        drainEngineQueue()
+
+        // 4. The next pong timeout. The engine has no task left, so it never calls back again.
+        let defaultPingInterval: TimeInterval = 25
+        time.run(numberOfSeconds: defaultPingInterval + WebSocketPingController.pongTimeoutTimeInterval)
+        drainEngineQueue()
+
+        // 5. The app returns to the foreground.
+        // The handler checks the policies on engineQueue, and `connect()` calls the engine on engineQueue.
+        backgroundTaskScheduler.simulateAppGoingToForeground()
+        drainEngineQueue()
+        drainEngineQueue()
+
+        XCTAssertEqual(engine.connect_calledCount, 2, "connectionState is \(webSocketClient.connectionState)")
+    }
+}
+
+private struct HealthCheckEvent: Event {
+    let info: HealthCheckInfo
+
+    func healthcheck() -> HealthCheckInfo? {
+        info
     }
 }
