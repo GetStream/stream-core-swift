@@ -214,4 +214,14 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
             "Handler must not mutate connectionState on the caller's queue for reconnect; it must dispatch onto engineQueue."
         )
     }
+
+    func test_stop_internetBecomesUnavailable_doesNotDisconnect() {
+        webSocketClient.connectionState = .connected(healthCheckInfo: healthCheckInfo)
+
+        handler.stop()
+        postInternetAvailability(.unavailable, from: DispatchQueue(label: "test.internet-monitor"))
+        drainEngineQueue()
+
+        XCTAssertEqual(webSocketClient.connectionState, .connected(healthCheckInfo: healthCheckInfo))
+    }
 }
