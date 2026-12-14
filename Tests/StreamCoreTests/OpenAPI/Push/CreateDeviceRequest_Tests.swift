@@ -33,7 +33,7 @@ struct CreateDeviceRequest_Tests {
     func idType_decodesUnknownValue() throws {
         let data = Data(#"{"id":"id","push_provider":"firebase","id_type":"other"}"#.utf8)
         let subject = try JSONDecoder.streamCore.decode(CreateDeviceRequest.self, from: data)
-        #expect(subject.idType == .unknown)
+        #expect(subject.idType == CreateDeviceRequest.IdType(rawValue: "other"))
     }
 
     private func encodedObject(_ request: CreateDeviceRequest) throws -> [String: Any] {

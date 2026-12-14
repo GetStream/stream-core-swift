@@ -6,22 +6,17 @@ import Foundation
 
 public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncodable, Hashable {
     /// What `id` holds for a Firebase device.
-    public enum IdType: String, Sendable, Codable, CaseIterable {
-        /// A Firebase Installation ID.
-        case fid
-        /// An FCM registration token.
-        case token
-        case unknown = "_unknown"
+    public final class IdType: RawRepresentable, Codable, Hashable, Sendable {
+        public let rawValue: String
 
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            if let decodedValue = try? container.decode(String.self),
-               let value = Self(rawValue: decodedValue) {
-                self = value
-            } else {
-                self = .unknown
-            }
+        public init(rawValue: String) {
+            self.rawValue = rawValue
         }
+
+        /// A Firebase Installation ID.
+        public static let fid = IdType(rawValue: "fid")
+        /// An FCM registration token.
+        public static let token = IdType(rawValue: "token")
     }
 
     public enum PushProvider: String, Sendable, Codable, CaseIterable {
