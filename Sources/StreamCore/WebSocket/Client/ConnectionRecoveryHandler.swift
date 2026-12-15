@@ -117,7 +117,7 @@ private extension DefaultConnectionRecoveryHandler {
         backgroundTaskScheduler?.stopListeningForAppStateUpdates()
         internetConnection.notificationCenter.removeObserver(
             self,
-            name: .internetConnectionStatusDidChange,
+            name: .internetConnectionAvailabilityDidChange,
             object: nil
         )
     }

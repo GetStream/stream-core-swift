@@ -218,6 +218,16 @@ final class ConnectionRecoveryHandler_Tests: XCTestCase, @unchecked Sendable {
         )
     }
 
+    func test_stop_internetBecomesUnavailable_doesNotDisconnect() {
+        webSocketClient.connectionState = .connected(healthCheckInfo: healthCheckInfo)
+
+        handler.stop()
+        postInternetAvailability(.unavailable, from: DispatchQueue(label: "test.internet-monitor"))
+        drainEngineQueue()
+
+        XCTAssertEqual(webSocketClient.connectionState, .connected(healthCheckInfo: healthCheckInfo))
+    }
+
     // MARK: - Health check processed after a no-pong disconnect in the background
 
     func test_healthCheckProcessedAfterNoPongDisconnectInBackground_reconnectsOnForeground() throws {
