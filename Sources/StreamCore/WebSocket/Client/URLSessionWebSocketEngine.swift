@@ -32,7 +32,8 @@ final class URLSessionWebSocketEngine: NSObject, WebSocketEngine, @unchecked Sen
     }
 
     deinit {
-        disconnect()
+        task?.cancel(with: .normalClosure, reason: nil)
+        session?.invalidateAndCancel()
     }
 
     func connect() {
@@ -61,6 +62,12 @@ final class URLSessionWebSocketEngine: NSObject, WebSocketEngine, @unchecked Sen
     }
 
     func disconnect(with code: URLSessionWebSocketTask.CloseCode) {
+        if task == nil {
+            callbackQueue.async { [weak self] in
+                guard let self, task == nil else { return }
+                delegate?.webSocketDidDisconnect(error: nil)
+            }
+        }
         task?.cancel(with: code, reason: nil)
         session?.invalidateAndCancel()
 

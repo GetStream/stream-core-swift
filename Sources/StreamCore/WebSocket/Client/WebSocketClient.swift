@@ -254,8 +254,12 @@ public class WebSocketClient: @unchecked Sendable {
     ) {
         connectionState = .disconnecting(source: context.disconnectionSource)
         let code = closeCodeProvider.closeCode(for: context)
-        engineQueue.async { [engine, eventsBatcher] in
-            engine?.disconnect(with: code)
+        engineQueue.async { [weak self, engine, eventsBatcher] in
+            if let engine {
+                engine.disconnect(with: code)
+            } else if let self, case let .disconnecting(source) = connectionState {
+                connectionState = .disconnected(source: source)
+            }
 
             eventsBatcher.processImmediately(completion: completion)
         }
@@ -436,10 +440,16 @@ extension WebSocketClient: WebSocketEngineDelegate {
         // We send the healthcheck to the eventSubject so that observers
         // (e.g. SFUEventAdapter) get updated.
         eventSubject.send(healthcheck)
+        pingController.pongReceived()
         eventNotificationCenter.process(healthcheck, postNotification: false) { [weak self] in
             self?.engineQueue.async { [weak self] in
                 guard let self else { return }
-                self.pingController.pongReceived()
+                switch self.connectionState {
+                case .authenticating, .connected:
+                    break
+                default:
+                    return
+                }
                 self.connectionState = .connected(healthCheckInfo: info)
                 if self.healthCheckBeforeConnected {
                     self.onConnected?()
