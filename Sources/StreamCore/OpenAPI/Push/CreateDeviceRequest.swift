@@ -5,6 +5,20 @@
 import Foundation
 
 public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncodable, Hashable {
+    /// What `id` holds for a Firebase device.
+    public final class IdType: RawRepresentable, Codable, Hashable, Sendable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        /// A Firebase Installation ID.
+        public static let fid = IdType(rawValue: "fid")
+        /// An FCM registration token.
+        public static let token = IdType(rawValue: "token")
+    }
+
     public enum PushProvider: String, Sendable, Codable, CaseIterable {
         case apn
         case firebase
@@ -25,13 +39,16 @@ public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncoda
     
     public var hardwareId: String?
     public var id: String
+    /// What `id` holds for a Firebase device. When `nil`, the backend keeps the stored value, or uses `token` for a new device.
+    public var idType: IdType?
     public var pushProvider: PushProvider
     public var pushProviderName: String?
     public var voipToken: Bool?
 
-    public init(hardwareId: String? = nil, id: String, pushProvider: PushProvider, pushProviderName: String? = nil, voipToken: Bool? = nil) {
+    public init(hardwareId: String? = nil, id: String, idType: IdType? = nil, pushProvider: PushProvider, pushProviderName: String? = nil, voipToken: Bool? = nil) {
         self.hardwareId = hardwareId
         self.id = id
+        self.idType = idType
         self.pushProvider = pushProvider
         self.pushProviderName = pushProviderName
         self.voipToken = voipToken
@@ -40,6 +57,7 @@ public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncoda
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case hardwareId = "hardware_id"
         case id
+        case idType = "id_type"
         case pushProvider = "push_provider"
         case pushProviderName = "push_provider_name"
         case voipToken = "voip_token"
@@ -48,6 +66,7 @@ public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncoda
     public static func == (lhs: CreateDeviceRequest, rhs: CreateDeviceRequest) -> Bool {
         lhs.hardwareId == rhs.hardwareId &&
             lhs.id == rhs.id &&
+            lhs.idType == rhs.idType &&
             lhs.pushProvider == rhs.pushProvider &&
             lhs.pushProviderName == rhs.pushProviderName &&
             lhs.voipToken == rhs.voipToken
@@ -56,6 +75,7 @@ public final class CreateDeviceRequest: @unchecked Sendable, Codable, JSONEncoda
     public func hash(into hasher: inout Hasher) {
         hasher.combine(hardwareId)
         hasher.combine(id)
+        hasher.combine(idType)
         hasher.combine(pushProvider)
         hasher.combine(pushProviderName)
         hasher.combine(voipToken)

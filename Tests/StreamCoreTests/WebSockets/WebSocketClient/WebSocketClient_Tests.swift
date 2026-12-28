@@ -255,6 +255,19 @@ final class WebSocketClient_Tests: XCTestCase, @unchecked Sendable {
         }
     }
 
+    func test_disconnect_whenThereIsNoEngine_reachesDisconnected() {
+        let completion = expectation(description: "disconnect completion")
+        webSocketClient.disconnect(source: .userInitiated) {
+            completion.fulfill()
+        }
+        drainEngineQueue()
+
+        XCTAssertNil(webSocketClient.engine)
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .userInitiated))
+        eventsBatcher.mock_processImmediately.calls.last?()
+        wait(for: [completion], timeout: defaultTimeout)
+    }
+
     func test_connectionState_afterDecodingError() {
         // Simulate connection
         test_connectionFlow()
@@ -436,6 +449,106 @@ final class WebSocketClient_Tests: XCTestCase, @unchecked Sendable {
             self.webSocketClient.initialize()
             self.webSocketClient.connect()
         })
+    }
+
+    // MARK: - Health check processed after a disconnect
+
+    func test_healthCheckProcessedAfterDisconnected_doesNotChangeState() throws {
+        test_connectionFlow()
+        drainEngineQueue()
+        eventNotificationCenter.process_callsCompletion = false
+
+        // A health check arrives, but its processing is slow.
+        decoder.decodedEvent = .success(HealthCheckEvent(connectionId: connectionId, createdAt: createdAt))
+        engine!.simulateMessageReceived()
+
+        // The pong timeout fires. The engine's task is still alive, so closing it calls back.
+        pingController.delegate?.disconnectOnNoPongReceived()
+        drainEngineQueue()
+        engine!.simulateDisconnect()
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .noPongReceived))
+
+        // The health check processing completes.
+        try completeHealthCheckProcessing()
+
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .noPongReceived))
+    }
+
+    func test_healthCheckProcessedWhileDisconnecting_doesNotChangeState() throws {
+        test_connectionFlow()
+        drainEngineQueue()
+        eventNotificationCenter.process_callsCompletion = false
+
+        // A health check arrives, but its processing is slow.
+        decoder.decodedEvent = .success(HealthCheckEvent(connectionId: connectionId, createdAt: createdAt))
+        engine!.simulateMessageReceived()
+
+        // The pong timeout fires. The engine has not called back yet.
+        pingController.delegate?.disconnectOnNoPongReceived()
+        drainEngineQueue()
+
+        // The health check processing completes.
+        try completeHealthCheckProcessing()
+
+        XCTAssertEqual(webSocketClient.connectionState, .disconnecting(source: .noPongReceived))
+    }
+
+    func test_noPongReceived_afterHealthCheckProcessedAfterDisconnected_reachesDisconnected() throws {
+        test_connectionFlow()
+        drainEngineQueue()
+        eventNotificationCenter.process_callsCompletion = false
+
+        // 1. A health check arrives, but its processing is slow.
+        decoder.decodedEvent = .success(HealthCheckEvent(connectionId: connectionId, createdAt: createdAt))
+        engine!.simulateMessageReceived()
+
+        // 2. The pong timeout fires. The engine's task is still alive, so closing it calls back.
+        pingController.delegate?.disconnectOnNoPongReceived()
+        drainEngineQueue()
+        engine!.simulateDisconnect()
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .noPongReceived))
+
+        // 3. The health check processing completes.
+        try completeHealthCheckProcessing()
+
+        // 4. The next pong timeout. The engine has no task left, so it never calls back again.
+        time.run(numberOfSeconds: pingInterval + WebSocketPingController.pongTimeoutTimeInterval)
+        drainEngineQueue()
+
+        XCTAssertEqual(webSocketClient.connectionState, .disconnected(source: .noPongReceived))
+    }
+
+    func test_healthCheckReceivedBeforePongTimeout_processedAfterIt_doesNotDisconnect() {
+        test_connectionFlow()
+        drainEngineQueue()
+        eventNotificationCenter.process_callsCompletion = false
+
+        // The ping is sent, and a health check arrives right away, but its processing outlasts the pong timeout.
+        time.run(numberOfSeconds: pingInterval)
+        decoder.decodedEvent = .success(HealthCheckEvent(connectionId: connectionId, createdAt: createdAt))
+        engine!.simulateMessageReceived()
+        time.run(numberOfSeconds: WebSocketPingController.pongTimeoutTimeInterval)
+        drainEngineQueue()
+
+        XCTAssertEqual(webSocketClient.connectionState, .connected(healthCheckInfo: healthCheckInfo))
+        XCTAssertEqual(engine!.disconnect_calledCount, 0)
+    }
+
+    private func drainEngineQueue() {
+        let drained = expectation(description: "engineQueue drained")
+        webSocketClient.engineQueue.async { drained.fulfill() }
+        wait(for: [drained], timeout: defaultTimeout)
+    }
+
+    private func completeHealthCheckProcessing() throws {
+        let call = try XCTUnwrap(
+            eventNotificationCenter.mock_process.calls.last { events, _, _ in
+                events.first?.healthcheck() != nil
+            }
+        )
+        let completion = try XCTUnwrap(call.2)
+        completion()
+        drainEngineQueue()
     }
 
     private func setUpWebSocketClient(

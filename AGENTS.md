@@ -6,6 +6,17 @@ Guidance for AI coding agents (Copilot, Cursor, Aider, Claude, etc.) working in 
 
 This repo hosts StreamCore, the internal Swift SDK that provides shared low-level infrastructure — WebSocket client, retry/backoff logic, logging and monitoring, dependency injection, attachment uploads, user models, and **StreamCoreUI** (shared appearance tokens) — for Stream's product SDKs (StreamFeeds, StreamChat, StreamVideo). It is not designed for direct customer use and does not follow semantic versioning.
 
+### Public repository
+
+This repository is public. Every commit, and every pull request, even a closed one, can be read by anyone, and removing content once it was pushed needs GitHub Support. Never add details of Stream's private backend or internal tooling, in code, docs, scripts, agent instructions or skills:
+- database names, schemas, tables and columns;
+- service names, ports, topology and internal hostnames;
+- names, paths and layout of private repositories, and their binaries and flags;
+- internal environment variables, feature flags, test profiles and credentials;
+- logs, configs or command output from those systems.
+
+The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them.
+
 ### Tech & toolchain
 
 - Language: Swift 6.0 (strict concurrency enabled — `swift-tools-version:6.0`)
@@ -14,9 +25,9 @@ This repo hosts StreamCore, the internal Swift SDK that provides shared low-leve
 - Xcode: 16.x or newer (Apple Silicon supported)
 - Platforms / deployment targets: iOS 13+ (see `Package.swift`; do not lower targets without approval)
 - CI: GitHub Actions + Fastlane (see `.github/workflows/smoke-checks.yml`)
-- Linting: SwiftLint (v0.59.1) — config in `.swiftlint.yml`
+- Linting: SwiftLint (v0.65.1) — config in `.swiftlint.yml`
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
-- Tool versions are pinned in `Githubfile`
+- Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
 ### Project layout (high level)
 
@@ -165,6 +176,7 @@ Testing policy
 ### Security & credentials
 
 - Never commit API keys or customer data.
+- Never commit details of Stream's private backend or internal tooling (see "Public repository").
 - If you add scripts, ensure they fail closed on missing env vars.
 
 ### Compatibility
