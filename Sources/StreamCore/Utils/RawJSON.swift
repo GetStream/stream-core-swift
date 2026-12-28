@@ -7,6 +7,10 @@ import Foundation
 /// A `RawJSON` type.
 /// Used to store and operate objects of unknown structure that's not possible to decode.
 /// https://forums.swift.org/t/new-unevaluated-type-for-decoder-to-allow-later-re-encoding-of-data-with-unknown-structure/11117
+///
+/// Decoding recurses once per level, so it is limited to 64 levels, counted from the root of the document: deeper
+/// arrays and dictionaries decode as `nil`. Encoding is not limited, since it writes values that were decoded within
+/// the limit or that the app built.
 public indirect enum RawJSON: Codable, Hashable, Sendable {
     case number(Double)
     case string(String)
@@ -14,9 +18,11 @@ public indirect enum RawJSON: Codable, Hashable, Sendable {
     case dictionary([String: RawJSON])
     case array([RawJSON])
     case `nil`
-    
+
     public static let double = number
-    
+
+    static let maxNestingDepth = 64
+
     public init(from decoder: Decoder) throws {
         let singleValueContainer = try decoder.singleValueContainer()
         if let value = try? singleValueContainer.decode(Bool.self) {
@@ -27,6 +33,10 @@ public indirect enum RawJSON: Codable, Hashable, Sendable {
             return
         } else if let value = try? singleValueContainer.decode(Double.self) {
             self = .number(value)
+            return
+        } else if decoder.codingPath.count >= Self.maxNestingDepth {
+            // Decoded JSON often comes from other users: a deep value is dropped rather than failing the whole payload.
+            self = .nil
             return
         } else if let value = try? singleValueContainer.decode([String: RawJSON].self) {
             self = .dictionary(value)
