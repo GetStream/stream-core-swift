@@ -263,12 +263,13 @@ final class RawJSON_Tests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    func test_encoding_containersDeeperThanLimit_throws() throws {
-        let value = nestedDictionary(depth: 300)
+    // Callers such as `asAnyAttachment` encode with `try!`, so a value the app built must not start to throw.
+    func test_encoding_containersDeeperThanLimit_keepsValue() throws {
+        let depth = RawJSON.maxNestingDepth + 10
 
-        XCTAssertThrowsError(try onBackgroundThreadStack { try JSONEncoder.stream.encode(value) }) { error in
-            XCTAssertTrue(error is EncodingError)
-        }
+        let json = try String(decoding: JSONEncoder.stream.encode(nestedDictionary(depth: depth)), as: UTF8.self)
+
+        XCTAssertEqual(json, String(repeating: #"{"k":"#, count: depth) + "1" + String(repeating: "}", count: depth))
     }
 
     func test_encodingAndDecoding_containersAtLimit_keepValue() throws {

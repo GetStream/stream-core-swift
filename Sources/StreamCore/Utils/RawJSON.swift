@@ -8,8 +8,9 @@ import Foundation
 /// Used to store and operate objects of unknown structure that's not possible to decode.
 /// https://forums.swift.org/t/new-unevaluated-type-for-decoder-to-allow-later-re-encoding-of-data-with-unknown-structure/11117
 ///
-/// Decoding and encoding recurse once per level, so nesting is limited to 64 levels, counted from the root of
-/// the document. Deeper arrays and dictionaries decode as `nil`, and encoding one throws an error.
+/// Decoding recurses once per level, so it is limited to 64 levels, counted from the root of the document: deeper
+/// arrays and dictionaries decode as `nil`. Encoding is not limited, since it writes values that were decoded within
+/// the limit or that the app built.
 public indirect enum RawJSON: Codable, Hashable, Sendable {
     case number(Double)
     case string(String)
@@ -60,25 +61,10 @@ public indirect enum RawJSON: Codable, Hashable, Sendable {
         case let .number(value): try container.encode(value)
         case let .bool(value): try container.encode(value)
         case let .string(value): try container.encode(value)
-        case let .array(value):
-            try checkNestingDepth(of: encoder)
-            try container.encode(value)
-        case let .dictionary(value):
-            try checkNestingDepth(of: encoder)
-            try container.encode(value)
+        case let .array(value): try container.encode(value)
+        case let .dictionary(value): try container.encode(value)
         case .nil: try container.encodeNil()
         }
-    }
-
-    private func checkNestingDepth(of encoder: Encoder) throws {
-        guard encoder.codingPath.count >= Self.maxNestingDepth else { return }
-        throw EncodingError.invalidValue(
-            self,
-            EncodingError.Context(
-                codingPath: encoder.codingPath,
-                debugDescription: "RawJSON is nested deeper than \(Self.maxNestingDepth) levels"
-            )
-        )
     }
 }
 
