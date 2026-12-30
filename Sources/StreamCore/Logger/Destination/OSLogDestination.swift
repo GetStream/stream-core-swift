@@ -11,7 +11,7 @@ public final class OSLogDestination: BaseLogDestination, @unchecked Sendable {
         .allCases
         .reduce(into: [String: os.Logger]()) {
             partialResult,
-                subsystem in
+            subsystem in
             partialResult[subsystem.description] = .init(
                 subsystem: subsystem.description,
                 category: "Video"

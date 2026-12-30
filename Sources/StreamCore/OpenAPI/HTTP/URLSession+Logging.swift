@@ -21,9 +21,10 @@ extension URLRequest {
         if let allHTTPHeaderFields {
             allHeaders.merge(allHTTPHeaderFields, uniquingKeysWith: { _, new in new })
         }
-        cURL.append(contentsOf: allHeaders
-            .sorted { $0.key < $1.key }
-            .map { "-H \"\($0.key): \($0.value.replacingOccurrences(of: "\"", with: "\\\""))\"" }
+        cURL.append(
+            contentsOf: allHeaders
+                .sorted { $0.key < $1.key }
+                .map { "-H \"\($0.key): \($0.value.replacingOccurrences(of: "\"", with: "\\\""))\"" }
         )
         if let httpBody {
             let httpBodyString = String(decoding: httpBody, as: UTF8.self)

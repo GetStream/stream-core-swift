@@ -383,7 +383,7 @@ extension WebSocketClient: WebSocketEngineDelegate {
                     """
                     Decoding websocket payload failed
                     payload: \(String(data: data, encoding: .utf8) ?? "-")
-
+                    
                     Error: \(decodingError)
                     """,
                     subsystems: .webSocket
