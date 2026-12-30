@@ -15,7 +15,16 @@ This repository is public. Every commit, and every pull request, even a closed o
 - internal environment variables, feature flags, test profiles and credentials;
 - logs, configs or command output from those systems.
 
-The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them.
+The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them. The few references that already exist, such as the design token source (see [design system](skills/development/references/design-system.md)), stay as they are: don't add detail to them.
+
+### Skills
+
+Skills live in `skills/`. Before changing code, read the development skill. Before writing or running tests, read the test skill. Open `SKILL.md` directly if automatic discovery is unavailable.
+
+| Task | Skill |
+| --- | --- |
+| Implement or fix behavior, change design tokens | [development](skills/development/SKILL.md) |
+| Add tests, run checks, verify a change | [test](skills/test/SKILL.md) |
 
 ### Tech & toolchain
 
@@ -23,20 +32,29 @@ The public API, as the SDK uses it, is fine. Tooling and agent skills that need 
 - Primary distribution: Swift Package Manager (SPM)
 - Project file: `StreamCore.xcodeproj` (used for builds and tests)
 - Xcode: 16.x or newer (Apple Silicon supported)
-- Platforms / deployment targets: iOS 13+ (see `Package.swift`; do not lower targets without approval)
+- Platforms / deployment targets: iOS 13+ and tvOS 15+ (see `Package.swift`; do not lower targets without approval)
 - CI: GitHub Actions + Fastlane (see `.github/workflows/smoke-checks.yml`)
 - Linting: SwiftLint (v0.65.1) — config in `.swiftlint.yml`
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
+- Git hooks: lefthook (`lefthook.yml`) fixes lint and format on commit, and runs SwiftLint strict on push
 - Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
 ### Project layout (high level)
 
 ```
 Sources/
-  StreamCore/              # Core client: WebSocket, retry, logging, DI, models
-  StreamCoreUI/            # Shared UI tokens (design system, CDN helpers)
+  StreamCore/
+    Concurrency/           # Locks and main actor helpers
+    Errors/                # ClientError and APIError
+    Logger/
+    OpenAPI/               # HTTP transport, shared API models, filters and sorting
+    User/
+    Utils/
+    WebSocket/             # Client, engine, connection recovery, events
+  StreamCoreUI/
+    CDN/                   # Image CDN helpers
     DesignSystem/          # DesignSystemTokens (colors, layout, fonts)
-  StreamAttachments/       # Attachment upload feature module
+  StreamAttachments/       # Attachment models, uploads and CDN client
 Tests/
   StreamCoreTests/
   StreamCoreUITests/
@@ -47,101 +65,22 @@ Scripts/                   # Helper scripts
 
 ### New files & target membership
 
-When creating new source or resource files, add them to the correct Xcode target(s). Update the project (e.g. `project.pbxproj`) so each new file is included in the appropriate target's "Compile Sources" (or "Copy Bundle Resources" for assets). Match the target(s) used by sibling files in the same directory. Omitting target membership will cause build failures or unused files.
+`Sources/StreamCore/`, `Sources/StreamCoreUI/`, `Sources/StreamAttachments/` and `Tests/` are synchronized folders in `StreamCore.xcodeproj`. Adding, moving or deleting a source file, or a test in `Tests/StreamCoreTests/`, needs no `project.pbxproj` change.
 
-### Local setup (SPM)
-
-1. Open the repository in Xcode (root contains `Package.swift` and `StreamCore.xcodeproj`).
-2. Resolve packages.
-3. Choose an iOS Simulator (e.g., iPhone 17 Pro) and Build.
+The exception is a new file in `Tests/StreamCoreUITests/` or `Tests/StreamAttachmentsTests/`, because `Tests/` belongs to the StreamCoreTests target. Add it to two `membershipExceptions` lists in `project.pbxproj`: the one for StreamCoreTests, which leaves the file out, and the one for its own target, which includes it.
 
 ### Schemes
 
-Available shared schemes (under `StreamCore.xcodeproj/xcshareddata/xcschemes/`):
-
-- `StreamCore` — builds the core framework
-- `StreamCoreUI` — builds the shared UI framework
-- `StreamAttachments` — builds the attachments feature module
-
-Agents must query existing schemes before invoking xcodebuild.
-
-### Build & test commands (CLI)
-
-Build (Debug):
-
-```
-xcodebuild \
-  -project StreamCore.xcodeproj \
-  -scheme StreamCoreUI \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -configuration Debug build
-```
-
-Run tests:
-
-```
-bundle exec fastlane test_core
-bundle exec fastlane test_ui
-bundle exec fastlane test_attachments
-```
+The shared schemes `StreamCore`, `StreamCoreUI` and `StreamAttachments` each build one module and run its tests. The commands are in the [test](skills/test/SKILL.md) skill.
 
 ### Linting & formatting
 
-SwiftFormat (strict):
-
 ```
-bundle exec fastlane run_swift_format strict:true
-```
-
-Respect `.swiftlint.yml` and `.swiftformat` rules. Do not broadly disable rules; scope exceptions and justify in PRs.
-
-## StreamCoreUI design system
-
-Shared design tokens live on ``DesignSystemTokens``. Product SDKs pass the same instance into their appearance types so Chat and Video reskin together.
-
-### Types and ownership
-
-- **`DesignSystemTokens`**: `colors` (semantic + `palette`), `layout` (spacing, radii, strokes, elevations), and `fonts` (shared SwiftUI typography). Colors use UIKit `UIColor`; fonts use SwiftUI `Font`. UIKit `UIFont` faces stay on product UIKit SDKs (for example StreamChatUI), not in Core.
-- **Product tokens** stay on each SDK: `VideoAppearance.colors`, `ChatAppearance.colors`. Do not add Chat or Video-only tokens here.
-- **Icons and images** stay on each SDK until a follow-up.
-
-Token ownership lives in `design-system-tokens` (`tokens/core`, `tokens/chat`, `tokens/video`). StreamCoreUI consumes only `build/ios/core`. To regenerate:
-
-```sh
-IOS_CORE_OUTPUT_DIR=../stream-core-swift/Sources/StreamCoreUI/DesignSystem \
-  npm run build:ios
+swiftlint lint --config .swiftlint.yml --strict
+swiftformat --config .swiftformat --lint .
 ```
 
-Then run SwiftFormat. Typography stays hand-authored in `DesignSystemTokens+Fonts.swift`.
-
-```swift
-let tokens = DesignSystemTokens()
-tokens.colors.palette.brand500 = .red
-tokens.layout.spacingMd = 16
-tokens.fonts.body = .body
-
-let videoAppearance = VideoAppearance(tokens: tokens) // Video SDK
-let chatAppearance = ChatAppearance(tokens: tokens)     // Chat SDK
-```
-
-### Fonts
-
-- Shared typography lives on `DesignSystemTokens.fonts` as SwiftUI `Font` (caption through title, bold/italic variants, emoji).
-- Style names match Chat (`Appearance.FontsSwiftUI`) and Video (`Fonts`).
-- Product SDKs read shared fonts from `appearance.tokens.fonts`. Video views still use legacy `Appearance.fonts` until they migrate.
-- UIKit `UIFont` faces stay on product UIKit SDKs (for example StreamChatUI); do not add them to Core.
-- Font tests live under `Tests/StreamCoreUITests/DesignSystem/`.
-
-### Linking
-
-- `StreamCoreUI` depends on `StreamCore`.
-- Product SDKs depend on `StreamCoreUI` for tokens; do not duplicate-link `StreamCore` into SwiftUI-only targets when `StreamCoreUI` already pulls it in.
-
-### Constraints
-
-- `UIColor(light:dark:)` stays `internal`; Chat has its own public helper.
-- Danger `commit_lint` fails commit subjects that end with a period.
-- Do not change release versioning or customer-facing changelogs unless explicitly asked.
+Leave out `--lint` to fix the formatting. Do not broadly disable rules. Scope exceptions and justify them in the PR.
 
 ### Development guidelines
 
@@ -152,26 +91,30 @@ Code documentation
 - Keep doc comments concise: a one-line summary; add parameter/return docs only when they are not obvious from the signature.
 - Do not add inline comments narrating what the code or a change does; comment only non-obvious constraints or reasoning.
 
-Testing policy
-
-- Add/extend tests in the matching module's `Tests/` folder (mirrors the source directory structure).
-- Name new test files with the pattern `…_Tests.swift`.
-- Use `subject` as the name of the subject under test.
-- Prefer instance properties that are explicitly unwrapped which you nullify on tearDown.
-- Do not test private methods; test through public behavior.
-
 ### Branching & commits
 
 - The default integration branch is `develop`. Feature branches merge into `develop`.
 - Name branches with a descriptive kebab-case prefix, e.g. `fix/retry-backoff`.
 - Commits: small, focused, imperative subject lines. Start with a capital letter; do not end with a period.
 - Do **not** include ticket IDs in commit subjects. Link tickets from the PR instead.
+- The repo has no `CHANGELOG.md`. Do not change the release version unless asked.
 
 ### Pull Requests
 
 - Use the GitHub CLI to create a PR and use the Linear MCP to link the relevant issue.
 - Base branch is `develop`.
-- Before opening a PR: build affected schemes, run tests, `bundle exec fastlane run_swift_format strict:true`.
+- Follow `.github/PULL_REQUEST_TEMPLATE.md`. Do not mention things that were done and then reverted in the same PR.
+- Do not add agent attribution, such as "Made with Cursor", to the PR description.
+
+### Review comments
+
+When asked to reply to review comments on GitHub:
+
+- Keep replies clear and concise: state the outcome and the fact that decides it in a sentence or two, without restating the comment.
+- A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
+- Commit each review fix separately, so its reply can link the whole commit.
+- A no-action reply explains the reason with the facts found, and links no commit.
+- To correct a posted reply, edit it with `gh api -X PATCH repos/GetStream/<repo>/pulls/comments/<id>` instead of adding another.
 
 ### Security & credentials
 
@@ -181,6 +124,13 @@ Testing policy
 
 ### Compatibility
 
-- Maintain compatibility with supported iOS versions listed in `Package.swift`.
+- Keep changes source compatible for the SDKs that use StreamCore. See [patterns](skills/development/references/patterns.md).
 - Don't introduce third-party deps without discussion.
 - Validate SPM integration when changing module boundaries.
+
+### Maintain the skills
+
+Each rule lives in one place: here, or in one skill when it matters only for that task.
+
+- When a file path, name, command, version or described behavior here or in a skill no longer matches the code, correct it as part of the current change. This includes guidance that your own change makes outdated. Check the correction against the code, keep it to the outdated lines, and mention it in your summary.
+- Adding, removing or changing a rule is the team's decision. Tell the user and propose the text. Code that breaks a rule does not make the rule outdated.
