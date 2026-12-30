@@ -3,7 +3,7 @@ description: 'Cache Ruby dependencies'
 runs:
   using: "composite"
   steps:
-    - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+    - uses: ruby/setup-ruby@f884dc15baee04711bdc8ba045734660bee089a8 # v1.350.0
       with:
         ruby-version: 3.3.14
         bundler-cache: true
